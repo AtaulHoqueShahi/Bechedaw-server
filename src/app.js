@@ -36,9 +36,6 @@ import dashboardRouter from "./modules/dashboard/dashboard.routes.js";
 import aiAssistantRouter from "./modules/aiAssistant/aiAssistant.routes.js";
 import uploadsRouter from "./modules/uploads/uploads.routes.js";
 
-// Temporary Admin Bootstrap
-import adminBootstrapRouter from "./modules/adminBootstrap/adminBootstrap.routes.js";
-
 const app = express();
 
 const allowedOrigins = (
@@ -50,7 +47,6 @@ const allowedOrigins = (
 
 app.disable("x-powered-by");
 
-// CORS
 app.use(
   cors({
     origin(origin, callback) {
@@ -77,10 +73,8 @@ app.use(async (_req, _res, next) => {
 // Better Auth must run before express.json()
 app.all(/^\/api\/auth\/.*/, toNodeHandler(auth));
 
-// JSON middleware
 app.use(express.json({ limit: "1mb" }));
 
-// Home
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
@@ -88,7 +82,6 @@ app.get("/", (req, res) => {
   });
 });
 
-// Health check
 app.get("/api/health", async (req, res, next) => {
   try {
     await getDB().command({ ping: 1 });
@@ -104,20 +97,12 @@ app.get("/api/health", async (req, res, next) => {
   }
 });
 
-// Categories
 app.use("/api/categories", categoriesRouter);
-
-// Listings
 app.use("/api/listings", listingsRouter);
-
-// Users
 app.use("/api/users", usersRouter);
-
-// Orders
 app.use("/api/orders", ordersRouter);
 app.use("/api/admin/orders", ordersRouter);
 
-// Seller orders
 app.get(
   "/api/seller/orders",
   authenticate,
@@ -125,42 +110,18 @@ app.get(
   sellerOrdersHandler
 );
 
-// Payments
 app.use("/api/payments", paymentsRouter);
-
-// Wishlist
 app.use("/api/wishlist", wishlistRouter);
-
-// Reviews
 app.use("/api/reviews", reviewsRouter);
 app.use("/api/admin/reviews", reviewsRouter);
-
-// Seller applications
 app.use("/api/seller-applications", sellerApplicationsRouter);
-
-// Notifications
 app.use("/api/notifications", notificationsRouter);
-
-// Dashboard
 app.use("/api/dashboard", dashboardRouter);
-
-// AI Assistant
 app.use("/api/ai-assistant", aiAssistantRouter);
 app.use("/api/ai", aiAssistantRouter);
-
-// Image uploads
 app.use("/api/uploads", uploadsRouter);
 
-// Temporary Admin Bootstrap
-app.use(
-  "/api/internal/admin-bootstrap",
-  adminBootstrapRouter
-);
-
-// 404
 app.use(notFound);
-
-// Error handler
 app.use(errorHandler);
 
 export default app;
