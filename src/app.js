@@ -1,76 +1,56 @@
 import express from "express";
 import cors from "cors";
-
 import { toNodeHandler } from "better-auth/node";
 import { auth } from "./config/auth.js";
-
 import { getDB } from "./config/db.js";
-import { errorHandler } from "./middleware/errorHandler.js";
+import { errorHandler, notFound } from "./middleware/errorHandler.js";
+import categoriesRouter from "./modules/categories/categories.routes.js";
+import listingsRouter from "./modules/listings/listings.routes.js";
+import usersRouter from "./modules/users/users.routes.js";
+import ordersRouter from "./modules/orders/orders.routes.js";
+import paymentsRouter from "./modules/payments/payments.routes.js";
+import reviewsRouter from "./modules/reviews/reviews.routes.js";
+import sellerApplicationsRouter from "./modules/sellerApplications/sellerApplications.routes.js";
+import notificationsRouter from "./modules/notifications/notifications.routes.js";
+import dashboardRouter from "./modules/dashboard/dashboard.routes.js";
+import aiAssistantRouter from "./modules/aiAssistant/aiAssistant.routes.js";
 
 const app = express();
-
-const allowedOrigins = (
-  process.env.FRONTEND_URL || "http://localhost:3000"
-)
-  .split(",")
-  .map((origin) => origin.trim());
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:3000")
+  .split(",").map((o) => o.trim()).filter(Boolean);
 
 app.disable("x-powered-by");
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error("Origin not allowed by CORS"));
+  },
+  credentials: true,
+}));
 
-// CORS configuration
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-
-      return callback(new Error("Origin not allowed by CORS"));
-    },
-    credentials: true,
-  })
-);
-
-// IMPORTANT:
-// Better Auth handler must run before express.json().
+// Better Auth handler must run before express.json()
 app.all(/^\/api\/auth\/.*/, toNodeHandler(auth));
-
-// Normal Express body parser
 app.use(express.json({ limit: "1mb" }));
 
-// Welcome route
-app.get("/", (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "Welcome to Bechedaw API",
-  });
-});
-
-// Health check
+app.get("/", (req, res) => res.status(200).json({ success: true, message: "Welcome to Bechedaw API" }));
 app.get("/api/health", async (req, res, next) => {
   try {
     await getDB().command({ ping: 1 });
-
-    res.status(200).json({
-      success: true,
-      message: "Bechedaw API is healthy",
-      database: "connected",
-      authentication: "configured",
-    });
-  } catch (error) {
-    next(error);
-  }
+    res.status(200).json({ success: true, message: "Bechedaw API is healthy", database: "connected", authentication: "configured" });
+  } catch (e) { next(e); }
 });
 
-// 404
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: "API route not found",
-  });
-});
+app.use("/api/categories", categoriesRouter);
+app.use("/api/listings", listingsRouter);
+app.use("/api/users", usersRouter);
+app.use("/api/orders", ordersRouter);
+app.use("/api/payments", paymentsRouter);
+app.use("/api/reviews", reviewsRouter);
+app.use("/api/seller-applications", sellerApplicationsRouter);
+app.use("/api/notifications", notificationsRouter);
+app.use("/api/dashboard", dashboardRouter);
+app.use("/api/ai-assistant", aiAssistantRouter);
 
-// Error handler
+app.use(notFound);
 app.use(errorHandler);
-
 export default app;

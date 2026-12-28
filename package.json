@@ -1,12 +1,12 @@
 {
-  "name": "bechedaw-server",
+  "name": "bechedaw-app",
   "version": "1.0.0",
-  "description": "",
-  "main": "server.js",
+  "description": "Bechedaw.com marketplace API (Express + MongoDB + Better Auth + Stripe)",
+  "main": "src/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node server.js",
-    "dev": "nodemon server.js",
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "seed": "node src/scripts/seed.js",
     "lint": "eslint ."
   },
   "keywords": [],
@@ -20,12 +20,13 @@
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "jose": "^6.3.1",
-    "mongodb": "^7.10.1"
+    "mongodb": "^7.10.1",
+    "stripe": "^23.4.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
-    "eslint-plugin-import-x": "^4.20.4",
+    "eslint-plugin-import-x": "^4.20.5",
     "globals": "^17.15.1",
     "nodemon": "^3.1.14"
   }
