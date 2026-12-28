@@ -56,6 +56,7 @@ app.use("/api/seller-applications", sellerApplicationsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/ai-assistant", aiAssistantRouter);
+app.use("/api/ai", aiAssistantRouter); // alias: POST /api/ai/chat
 app.use("/api/uploads", uploadsRouter);
 
 app.use(notFound);
