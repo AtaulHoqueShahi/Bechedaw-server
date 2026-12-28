@@ -24,7 +24,7 @@ r.patch("/me", authenticate, asyncHandler(async (req, res) => {
 }));
 
 // Wishlist
-r.get("/me/wishlist", authenticate, asyncHandler(async (req, res) => {
+const listWishlistHandler = asyncHandler(async (req, res) => {
   const user = await col("users").findOne({ _id: new ObjectId(req.user.id) });
   const ids = (user.wishlist || []).filter(isId);
   const docs = ids.length
@@ -33,9 +33,10 @@ r.get("/me/wishlist", authenticate, asyncHandler(async (req, res) => {
   // keep wishlist order, drop unavailable entries visually
   const byId = Object.fromEntries(docs.map((d) => [String(d._id), d]));
   ok(res, 200, "Wishlist retrieved", { data: ids.map((i) => byId[i]).filter(Boolean).map(serialize) });
-}));
+});
+r.get("/me/wishlist", authenticate, listWishlistHandler);
 
-r.post("/me/wishlist/:listingId", authenticate, asyncHandler(async (req, res) => {
+const addWishlistHandler = asyncHandler(async (req, res) => {
   const lid = requireId(req.params.listingId, "Listing");
   const listing = await col("listings").findOne({ _id: lid, status: { $in: ["approved", "active"] } });
   if (!listing) throw new ApiError(404, "Listing not found or unavailable");
@@ -43,14 +44,23 @@ r.post("/me/wishlist/:listingId", authenticate, asyncHandler(async (req, res) =>
     { _id: new ObjectId(req.user.id) },
     { $addToSet: { wishlist: String(lid) }, $set: { updatedAt: new Date() } });
   ok(res, 200, "Added to wishlist", { data: { listingId: String(lid) } });
-}));
+});
+r.post("/me/wishlist/:listingId", authenticate, addWishlistHandler);
 
-r.delete("/me/wishlist/:listingId", authenticate, asyncHandler(async (req, res) => {
+const removeWishlistHandler = asyncHandler(async (req, res) => {
+  const lid = requireId(req.params.listingId, "Listing");
   await col("users").updateOne(
     { _id: new ObjectId(req.user.id) },
-    { $pull: { wishlist: String(req.params.listingId) }, $set: { updatedAt: new Date() } });
+    { $pull: { wishlist: String(lid) }, $set: { updatedAt: new Date() } });
   ok(res, 200, "Removed from wishlist");
-}));
+});
+r.delete("/me/wishlist/:listingId", authenticate, removeWishlistHandler);
+
+// Same wishlist handlers under /api/wishlist (mounted in app.js)
+export const wishlistRouter = Router();
+wishlistRouter.get("/", authenticate, listWishlistHandler);
+wishlistRouter.post("/:listingId", authenticate, addWishlistHandler);
+wishlistRouter.delete("/:listingId", authenticate, removeWishlistHandler);
 
 // Admin user management
 r.get("/", authenticate, requireAdmin, asyncHandler(async (req, res) => {

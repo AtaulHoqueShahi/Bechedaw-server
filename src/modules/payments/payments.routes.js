@@ -57,7 +57,7 @@ r.post("/checkout", authenticate, asyncHandler(async (req, res) => {
     const { insertedId } = await col("orders").insertOne(doc);
     order = { ...doc, _id: insertedId };
     await col("payments").insertOne({
-      orderId: insertedId, transactionId: null, amount: listing.price, method: "stripe",
+      orderId: insertedId, amount: listing.price, method: "stripe",
       status: "pending", gatewayResponse: null, stripeSessionId: null,
       buyerId: new ObjectId(req.user.id), sellerId: listing.sellerId, createdAt: new Date(), updatedAt: new Date(),
     });

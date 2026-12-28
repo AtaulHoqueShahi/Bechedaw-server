@@ -61,7 +61,7 @@ r.post("/", authenticate, asyncHandler(async (req, res) => {
     const { insertedId } = await col("orders").insertOne(doc);
     order = { ...doc, _id: insertedId };
     await col("payments").insertOne({
-      orderId: insertedId, transactionId: null, amount: listing.price, method: "stripe",
+      orderId: insertedId, amount: listing.price, method: "stripe",
       status: "pending", gatewayResponse: null, stripeSessionId: null,
       buyerId: new ObjectId(userId), sellerId: listing.sellerId,
       createdAt: new Date(), updatedAt: new Date(),
@@ -75,7 +75,7 @@ r.post("/", authenticate, asyncHandler(async (req, res) => {
   ok(res, 201, "Order created", { data: enriched, checkoutUrl: url, stripeError });
 }));
 
-r.get("/mine", authenticate, asyncHandler(async (req, res) => {
+const mineOrdersHandler = asyncHandler(async (req, res) => {
   const { page, limit, skip } = pagination(req.query);
   const filter = { buyerId: new ObjectId(req.user.id) };
   if (req.query.status) filter.status = req.query.status;
@@ -91,9 +91,11 @@ r.get("/mine", authenticate, asyncHandler(async (req, res) => {
   }));
   const total = await col("orders").countDocuments(filter);
   ok(res, 200, "Your orders", { data: await enrichOrders(docs), pagination: pageMeta(total, page, limit) });
-}));
+});
+r.get("/mine", authenticate, mineOrdersHandler);
+r.get("/my", authenticate, mineOrdersHandler);
 
-r.get("/seller", authenticate, requireApprovedSeller, asyncHandler(async (req, res) => {
+export const sellerOrdersHandler = asyncHandler(async (req, res) => {
   const { page, limit, skip } = pagination(req.query);
   const filter = { sellerId: new ObjectId(req.user.id) };
   if (req.query.status) filter.status = req.query.status;
@@ -101,9 +103,10 @@ r.get("/seller", authenticate, requireApprovedSeller, asyncHandler(async (req, r
   const total = await col("orders").countDocuments(filter);
   const docs = await col("orders").find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray();
   ok(res, 200, "Orders received", { data: await enrichOrders(docs), pagination: pageMeta(total, page, limit) });
-}));
+});
+r.get("/seller", authenticate, requireApprovedSeller, sellerOrdersHandler);
 
-r.get("/admin/all", authenticate, requireAdmin, asyncHandler(async (req, res) => {
+const adminOrdersHandler = asyncHandler(async (req, res) => {
   const { page, limit, skip } = pagination(req.query);
   const filter = {};
   if (req.query.status) filter.status = req.query.status;
@@ -116,7 +119,10 @@ r.get("/admin/all", authenticate, requireAdmin, asyncHandler(async (req, res) =>
   const total = await col("orders").countDocuments(filter);
   const docs = await col("orders").find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).toArray();
   ok(res, 200, "All orders", { data: await enrichOrders(docs), pagination: pageMeta(total, page, limit) });
-}));
+});
+r.get("/admin/all", authenticate, requireAdmin, adminOrdersHandler);
+r.get("/admin", authenticate, requireAdmin, adminOrdersHandler);
+r.get("/", authenticate, requireAdmin, adminOrdersHandler);
 
 async function loadOrderFor(req, { sync = false } = {}) {
   const id = requireId(req.params.id, "Order");
@@ -133,14 +139,16 @@ async function loadOrderFor(req, { sync = false } = {}) {
   return { order, isBuyer, isSeller, isAdmin };
 }
 
-r.get("/:id", authenticate, asyncHandler(async (req, res) => {
+const getOrderHandler = asyncHandler(async (req, res) => {
   const { order } = await loadOrderFor(req, { sync: true });
   const [enriched] = await enrichOrders([order]);
   const payment = await col("payments").findOne({ orderId: order._id });
   ok(res, 200, "Order retrieved", { data: enriched, payment: payment ? serialize(payment) : null });
-}));
+});
+r.get("/admin/:id", authenticate, getOrderHandler);
+r.get("/:id", authenticate, getOrderHandler);
 
-r.patch("/:id/status", authenticate, asyncHandler(async (req, res) => {
+const updateOrderStatusHandler = asyncHandler(async (req, res) => {
   const { order, isBuyer, isSeller, isAdmin } = await loadOrderFor(req);
   const to = req.body?.status;
   const allowed = TRANSITIONS[order.status] || {};
@@ -157,12 +165,24 @@ r.patch("/:id/status", authenticate, asyncHandler(async (req, res) => {
   if (to === "refunded") {
     await col("orders").updateOne({ _id: order._id }, { $set: { paymentStatus: "refunded" } });
     await col("payments").updateOne({ orderId: order._id, status: "paid" }, { $set: { status: "refunded", updatedAt: new Date() } });
+    updated.paymentStatus = "refunded"; // keep response consistent with DB state
   }
   const notifyId = isBuyer ? order.sellerId : order.buyerId;
   await notify(notifyId, "order_status", "Order status updated", `Order for "${order.listingTitle}" is now ${to}.`);
   const [enriched] = await enrichOrders([updated]);
   ok(res, 200, "Order status updated", { data: enriched });
-}));
+});
+r.patch("/:id/status", authenticate, updateOrderStatusHandler);
+
+// Convenience action endpoints (same validated transition logic + actor checks)
+const withStatus = (status) => (req, res, next) => {
+  req.body = { ...(req.body || {}), status };
+  return updateOrderStatusHandler(req, res, next);
+};
+r.patch("/:id/ship", authenticate, withStatus("shipped"));
+r.patch("/:id/deliver", authenticate, withStatus("delivered"));
+r.patch("/:id/cancel", authenticate, withStatus("cancelled"));
+r.patch("/:id/refund", authenticate, withStatus("refunded"));
 
 // Retry checkout for an existing pending order (no duplicate order created)
 r.post("/:id/checkout", authenticate, asyncHandler(async (req, res) => {

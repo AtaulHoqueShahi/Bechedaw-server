@@ -43,16 +43,25 @@ r.post("/", authenticate, asyncHandler(async (req, res) => {
   }
 }));
 
-r.get("/mine", authenticate, asyncHandler(async (req, res) => {
+const myReviewsHandler = asyncHandler(async (req, res) => {
   const docs = await Rv().find({ reviewerId: new ObjectId(req.user.id) }).sort({ createdAt: -1 }).toArray();
   ok(res, 200, "Your reviews", { data: await enrich(docs) });
-}));
+});
+r.get("/mine", authenticate, myReviewsHandler);
+r.get("/my", authenticate, myReviewsHandler);
 
-r.get("/", asyncHandler(async (req, res) => {
+const listReviewsHandler = asyncHandler(async (req, res) => {
   const filter = {};
   if (req.query.listingId && isId(req.query.listingId)) filter.listingId = new ObjectId(req.query.listingId);
   if (req.query.sellerId && isId(req.query.sellerId)) filter.sellerId = new ObjectId(req.query.sellerId);
   const docs = await Rv().find(filter).sort({ createdAt: -1 }).limit(100).toArray();
+  ok(res, 200, "Reviews retrieved", { data: await enrich(docs) });
+});
+r.get("/", listReviewsHandler);
+r.get("/admin", authenticate, requireAdmin, listReviewsHandler);
+r.get("/seller/:sellerId", asyncHandler(async (req, res) => {
+  if (!isId(req.params.sellerId)) throw new ApiError(400, "Invalid seller id");
+  const docs = await Rv().find({ sellerId: new ObjectId(req.params.sellerId) }).sort({ createdAt: -1 }).limit(100).toArray();
   ok(res, 200, "Reviews retrieved", { data: await enrich(docs) });
 }));
 
