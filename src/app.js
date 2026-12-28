@@ -1,3 +1,4 @@
+
 import express from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
@@ -70,19 +71,29 @@ app.use(async (_req, _res, next) => {
   }
 });
 
-// Better Auth must run before express.json()
+// Better Auth must run before Express body parsers.
 app.all(/^\/api\/auth\/.*/, toNodeHandler(auth));
 
+// JSON request body parser
 app.use(express.json({ limit: "1mb" }));
 
-app.get("/", (req, res) => {
+// SSLCOMMERZ callbacks and IPN use URL-encoded form data.
+app.use(
+  express.urlencoded({
+    extended: false,
+    limit: "20kb",
+    parameterLimit: 50,
+  })
+);
+
+app.get("/", (_req, res) => {
   res.status(200).json({
     success: true,
     message: "Welcome to Bechedaw API",
   });
 });
 
-app.get("/api/health", async (req, res, next) => {
+app.get("/api/health", async (_req, res, next) => {
   try {
     await getDB().command({ ping: 1 });
 
@@ -100,6 +111,7 @@ app.get("/api/health", async (req, res, next) => {
 app.use("/api/categories", categoriesRouter);
 app.use("/api/listings", listingsRouter);
 app.use("/api/users", usersRouter);
+
 app.use("/api/orders", ordersRouter);
 app.use("/api/admin/orders", ordersRouter);
 
@@ -111,14 +123,18 @@ app.get(
 );
 
 app.use("/api/payments", paymentsRouter);
+
 app.use("/api/wishlist", wishlistRouter);
 app.use("/api/reviews", reviewsRouter);
 app.use("/api/admin/reviews", reviewsRouter);
+
 app.use("/api/seller-applications", sellerApplicationsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/dashboard", dashboardRouter);
+
 app.use("/api/ai-assistant", aiAssistantRouter);
 app.use("/api/ai", aiAssistantRouter);
+
 app.use("/api/uploads", uploadsRouter);
 
 app.use(notFound);

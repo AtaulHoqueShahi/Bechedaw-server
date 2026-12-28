@@ -1,214 +1,332 @@
+
 # Bechedaw Backend API Reference
 
 Base URL: `{API_ORIGIN}/api` (e.g. `http://localhost:5000/api`).
-All responses: `{ success: boolean, message: string, data?, pagination?, checkoutUrl?, stripeError? }`.
-Errors: `{ success: false, message }` with proper HTTP status (400 validation, 401 unauthenticated, 403 forbidden, 404 not found, 409 conflict, 413 too large, 429 rate limited, 502 upstream failure, 503 not configured).
 
-**Authentication:** protected routes accept a Better Auth session cookie
-**or** `Authorization: Bearer <JWT>` (JWTs are issued by
-`GET /api/auth/token` and verified against `GET /api/auth/jwks`).
+General response shape:
+
+```json
+{
+  "success": true,
+  "message": "Description",
+  "data": {},
+  "pagination": {},
+  "checkoutUrl": "https://...",
+  "transactionId": "..."
+}
+```
+
+Fields are returned only when relevant to the endpoint.
+
+Errors generally use:
+
+```json
+{ "success": false, "message": "Error description" }
+```
+
+Typical HTTP status codes: 400 validation, 401 unauthenticated, 403 forbidden, 404 not found, 409 conflict, 413 too large, 429 rate limited, 502 upstream failure, 503 service not configured.
+
+**Authentication:** Protected routes accept a Better Auth session cookie or `Authorization: Bearer <JWT>`. JWTs are issued by `GET /api/auth/token` and verified against `GET /api/auth/jwks`.
+
 Roles in use: `admin`, `user`, `seller` (+ `sellerStatus`).
 
-Canonical paths are listed first; **aliases** (same handlers, kept for
-compatibility with the assignment wording) are marked *(alias)*.
+Canonical paths are listed first. Aliases are marked *(alias)*.
 
 ---
 
 ## Authentication (Better Auth, mounted at `/api/auth/*`)
 
-Managed by Better Auth — do not reimplement. Key endpoints:
+Managed by Better Auth. Do not reimplement these endpoints.
 
 | Method & path | Auth | Notes |
 |---|---|---|
-| `POST /auth/sign-up/email` | public | Body: `{name, email, password, image?, registrationType?: "buyer"\|"seller"}`. Password hook: ≥6 chars, ≥1 upper, ≥1 lower. Duplicate email → 422. Server assigns role (seller→pending seller, else buyer) |
-| `POST /auth/sign-in/email` | public | Body: `{email, password}` → sets session cookie |
-| `POST /auth/sign-out` | session | Clears session |
-| `GET /auth/get-session` | cookie | Current Better Auth session/user |
-| `GET /auth/token` | session | Issues a signed JWT (JWT plugin) |
-| `GET /auth/jwks` | public | Public JWKS for verifying those JWTs |
-| `POST /auth/sign-in/social` | public | Body: `{provider:"google", callbackURL}` → `{url, redirect:true}`; browser is sent to Google. Only registered when `GOOGLE_CLIENT_ID`+`GOOGLE_CLIENT_SECRET` are set |
-| `GET /auth/callback/google` | — | **Google → backend callback** (`{BETTER_AUTH_URL}/api/auth/callback/google`). This is the Authorized Redirect URI for Google Cloud Console. After success Better Auth redirects the browser to the `callbackURL` supplied at initiation (an **absolute frontend URL**, e.g. `http://localhost:3000/`) — the two URLs are different by design |
+| `POST /auth/sign-up/email` | Public | Body: `{name, email, password, image?, registrationType?: "buyer"|"seller"}`. Password hook: at least 6 characters, one uppercase and one lowercase letter. Duplicate email returns an error. Server assigns the role. |
+| `POST /auth/sign-in/email` | Public | Body: `{email, password}`. Creates a session cookie. |
+| `POST /auth/sign-out` | Session | Signs out and clears the session. |
+| `GET /auth/get-session` | Cookie | Returns the current Better Auth session and user. |
+| `GET /auth/token` | Session | Issues a signed JWT. |
+| `GET /auth/jwks` | Public | Public JWKS used to verify issued JWTs. |
+| `POST /auth/sign-in/social` | Public | Body: `{provider:"google", callbackURL}`. Starts Google sign-in when Google OAuth is configured. |
+| `GET /auth/callback/google` | Google callback | Backend callback URL: `{BETTER_AUTH_URL}/api/auth/callback/google`. After successful authentication, Better Auth redirects to the frontend `callbackURL` supplied during sign-in. |
 
-Example (registration):
+Example registration:
 
 ```http
 POST /api/auth/sign-up/email
 Content-Type: application/json
 
-{ "name": "Rahim Uddin", "email": "rahim@example.com", "password": "Secret1", "registrationType": "seller" }
-→ 200 { token, user: { id, email, name, role: "seller", sellerStatus: "pending", … } }
+{
+  "name": "Rahim Uddin",
+  "email": "rahim@example.com",
+  "password": "Secret1",
+  "registrationType": "seller"
+}
 ```
+
+The backend assigns the role. Seller registrations start with pending seller status. Google sign-ups become buyers.
+
+---
 
 ## Health
 
 | Method & path | Auth | Notes |
 |---|---|---|
-| `GET /` | public | Service banner JSON |
-| `GET /health` | public | Pings MongoDB; `{database:"connected"}` |
+| `GET /` | Public | Service banner JSON. |
+| `GET /health` | Public | Checks MongoDB connectivity; response includes database status. |
+
+---
 
 ## Users & profile
 
 | Method & path | Auth / roles | Body / params | Notes |
 |---|---|---|---|
-| `GET /users/me` | authenticated | — | Own profile (never includes password material) |
-| `PATCH /users/me` | authenticated | `{name?, phone?, address?, image?, businessName?, businessDescription?}` | Role/sellerStatus are **not** updatable here (ignored) |
-| `GET /users` | admin | `?search=&role=&sellerStatus=&page=&limit=` | Paginated user list |
-| `GET /users/:id` | admin | — | User detail |
-| `PATCH /users/:id` | admin | `{isBanned?, role?, sellerStatus?}` | Ban/unban, promote; approving sellerStatus also sets role=seller. Admin cannot ban self (400) |
+| `GET /users/me` | Authenticated | — | Own profile. Does not expose password material. |
+| `PATCH /users/me` | Authenticated | `{name?, phone?, address?, image?, businessName?, businessDescription?}` | Updates profile fields. Role and seller status are not user-editable. |
+| `GET /users` | Admin | `?search=&role=&sellerStatus=&page=&limit=` | Paginated user list. |
+| `GET /users/:id` | Admin | — | User detail. |
+| `PATCH /users/:id` | Admin | `{isBanned?, role?, sellerStatus?}` | Admin user management. Approving seller status also updates the seller role. Admin cannot ban their own account. |
+
+---
 
 ## Wishlist
 
-Canonical: `/users/me/wishlist`. Alias: `/wishlist`.
+Canonical path: `/users/me/wishlist`. Alias: `/wishlist`.
 
 | Method & path | Auth | Notes |
 |---|---|---|
-| `GET /users/me/wishlist` · *(alias `GET /wishlist`)* | authenticated | Saved listings that are currently approved/active, in saved order |
-| `POST /users/me/wishlist/:listingId` · *(alias `POST /wishlist/:listingId`)* | authenticated | Invalid id → 400; missing/unavailable listing → 404; duplicates impossible (`$addToSet`) |
-| `DELETE /users/me/wishlist/:listingId` · *(alias `DELETE /wishlist/:listingId`)* | authenticated | Invalid id → 400; idempotent removal |
+| `GET /users/me/wishlist` *(alias `GET /wishlist`)* | Authenticated | Returns saved listings that are currently available, in saved order. |
+| `POST /users/me/wishlist/:listingId` *(alias `POST /wishlist/:listingId`)* | Authenticated | Adds a listing to the wishlist. Invalid ID returns 400; missing or unavailable listing returns 404. |
+| `DELETE /users/me/wishlist/:listingId` *(alias `DELETE /wishlist/:listingId`)* | Authenticated | Removes a listing from the wishlist. |
+
+---
 
 ## Categories
 
 | Method & path | Auth / roles | Body / params | Validation |
 |---|---|---|---|
-| `GET /categories` | public (admin cookie sees inactive with `?includeInactive=true`) | — | Returns `listingCount` per category |
-| `POST /categories` | admin | `{name, description?, image?, isActive?}` | Name required (400), unique case-insensitive (409) |
-| `PATCH /categories/:id` | admin | Partial fields | Empty name → 400; duplicate rename → 409 |
-| `DELETE /categories/:id` | admin | — | 409 while any non-deleted listing references it (deactivate instead) |
+| `GET /categories` | Public | `?includeInactive=true` | Public users see active categories. Admin can include inactive categories. Response includes listing counts. |
+| `POST /categories` | Admin | `{name, description?, image?, isActive?}` | Name required; duplicate names are rejected. |
+| `PATCH /categories/:id` | Admin | Partial fields | Rejects empty names and duplicate names. |
+| `DELETE /categories/:id` | Admin | — | A category referenced by listings cannot be deleted; deactivate it instead. |
+
+---
 
 ## Listings
 
 | Method & path | Auth / roles | Body / params | Notes |
 |---|---|---|---|
-| `GET /listings` | public | `search, category, condition, location, minPrice, maxPrice, sort(price-asc\|price-desc\|newest\|popular\|oldest), page, limit, featured` | **Server-side** MongoDB filtering/sorting/pagination; only `approved/active`. Response includes `pagination{page,limit,total,totalPages}` |
-| `GET /listings/featured` | public | — | Featured + approved, max 8 |
-| `GET /listings/:id` | public / owner / admin | — | Increments `views` for public listings; pending/rejected → 404 unless owner/admin |
-| `POST /listings` | **approved seller** | `{title, description, categoryId, condition, price, location, images[]}` | Validations: title/description/location required, valid category, condition ∈ new/like-new/used/refurbished, price > 0. Status starts `pending` |
-| `GET /listings/mine` | approved seller | `?status=&page=&limit=` | Own listings (any non-deleted status) |
-| `PATCH /listings/:id` | owner or admin | Partial fields | Sold listings cannot be edited (400). Admin may also set `isFeatured`/`status` |
-| `DELETE /listings/:id` | owner or admin | — | Soft delete (`status:"deleted"`); order history preserved |
-| `GET /listings/admin/all` | admin | Same filters as `GET /listings` + `status` | All listings for moderation |
-| `PATCH /listings/:id/moderate` | admin | `{action: approve\|reject\|feature\|unfeature\|remove}` | Approve/reject notify the seller |
+| `GET /listings` | Public | `search, category, condition, location, minPrice, maxPrice, sort, page, limit, featured` | Server-side filtering, sorting and pagination. Only approved/active listings are publicly shown. |
+| `GET /listings/featured` | Public | — | Returns featured approved listings, up to the configured limit. |
+| `GET /listings/:id` | Public / owner / admin | — | Public listing views are counted. Pending or rejected listings are not publicly accessible. |
+| `POST /listings` | Approved seller | `{title, description, categoryId, condition, price, location, images[]}` | Validates required fields, category, condition and positive price. New listings start pending approval. |
+| `GET /listings/mine` | Approved seller | `?status=&page=&limit=` | Returns the seller's own listings. |
+| `PATCH /listings/:id` | Owner or admin | Partial listing fields | Sold listings cannot be edited. Admin can also change moderation and featured fields. |
+| `DELETE /listings/:id` | Owner or admin | — | Soft-deletes a listing; order history is preserved. |
+| `GET /listings/admin/all` | Admin | Listing filters + `status` | Returns listings for moderation. |
+| `PATCH /listings/:id/moderate` | Admin | `{action: "approve"|"reject"|"feature"|"unfeature"|"remove"}` | Moderates a listing and notifies the seller where applicable. |
 
-Listing conditions: `new | like-new | used | refurbished`.
-Listing statuses: `pending | approved | rejected | sold | active | deleted` (public/purchaseable = approved/active).
+Listing conditions: `new`, `like-new`, `used`, `refurbished`.
 
-Example (create):
+Listing statuses include: `pending`, `approved`, `rejected`, `sold`, `active`, `deleted`.
+
+Publicly purchasable listings must be approved and active.
+
+Example:
 
 ```http
-POST /api/listings   (Bearer JWT of an approved seller)
-{ "title": "iPhone 12 (128GB)", "description": "Battery 89%, with box", "categoryId": "<categoryId>",
-  "condition": "used", "price": 28500, "location": "Dhaka", "images": ["https://i.ibb.co/…"] }
-→ 201 { success:true, message:"Listing submitted for admin approval", data:{ …, "status":"pending" } }
+POST /api/listings
+Authorization: Bearer <approved-seller-jwt>
+Content-Type: application/json
+
+{
+  "title": "iPhone 12 (128GB)",
+  "description": "Battery 89%, with box",
+  "categoryId": "<categoryId>",
+  "condition": "used",
+  "price": 28500,
+  "location": "Dhaka",
+  "images": ["https://i.ibb.co/example.jpg"]
+}
 ```
+
+A newly submitted listing starts with pending approval.
+
+---
 
 ## Seller applications
 
 | Method & path | Auth / roles | Body | Notes |
 |---|---|---|---|
-| `POST /seller-applications` | authenticated (not admin; not already approved seller) | `{businessName, businessDescription, nidOrDocument}` (all required) | One pending application per user (409). NID text is admin-visible only — never sent to ImgBB |
-| `GET /seller-applications/mine` | authenticated | — | Own applications, newest first |
-| `GET /seller-applications` | admin | `?status=&page=&limit=` | Includes applicant summary |
-| `PATCH /seller-applications/:id` | admin | `{status: "approved"\|"rejected"}` | Approve → `role=seller, sellerStatus=approved` + business copied; reject → user stays buyer. Already-decided → 409. Applicant notified either way |
+| `POST /seller-applications` | Authenticated non-admin user who is not already an approved seller | `{businessName, businessDescription, nidOrDocument}` | Creates a seller application. Only one pending application per user is allowed. |
+| `GET /seller-applications/mine` | Authenticated | — | Returns the user's own applications. |
+| `GET /seller-applications` | Admin | `?status=&page=&limit=` | Returns applications for admin review. |
+| `PATCH /seller-applications/:id` | Admin | `{status: "approved"|"rejected"}` | Approving updates the user's seller role and seller status. The applicant is notified. |
+
+Sensitive identity information is admin-visible only and must not be uploaded to the public image-upload service.
+
+---
 
 ## Orders
 
-Canonical transitions live at `PATCH /orders/:id/status` with
-`{status}`; convenience aliases post the same validated logic.
+Order creation uses the listing and seller information stored in MongoDB. The backend determines the purchase price; clients must not supply a trusted price.
+
+| Method & path | Auth / roles | Body / params | Notes |
+|---|---|---|---|
+| `POST /orders` | Authenticated buyer | `{listingId, shippingAddress}` | Creates or reuses an eligible pending order and starts SSLCOMMERZ checkout. Returns checkout information, including a checkout URL when session creation succeeds. |
+| `GET /orders/mine` *(alias `GET /orders/my`)* | Buyer | Pagination params | Returns the buyer's orders. |
+| `GET /orders/seller` *(alias `GET /seller/orders`)* | Approved seller | Pagination params | Returns orders received by the seller. |
+| `GET /orders/:id` | Buyer, seller or admin with access | — | Returns order details and its payment record. |
+| `PATCH /orders/:id/status` | Authorized actor for the transition | `{status}` | Changes order status after server-side permission and transition checks. |
+| `PATCH /orders/:id/ship` / `deliver` / `cancel` / `refund` | Authorized actor | — | Convenience routes that use the same status-transition validation. |
+| `POST /orders/:id/checkout` | Buyer who owns the order | — | Retries checkout for an eligible unpaid order without creating a duplicate order. |
+| `GET /orders/admin/all` *(aliases `GET /orders/admin`, `GET /orders/`, `GET /api/admin/orders` where mounted)* | Admin | `?status=&paymentStatus=&search=&page=&limit=` | Admin order list. |
+
+Order operations enforce ownership and permitted state transitions. A seller cannot ship an unpaid order. Buyers cannot access another buyer's order.
+
+A refund status update is an application order/payment-state operation. It does not mean that an actual SSLCOMMERZ gateway refund has automatically been processed.
+
+Typical validation errors include:
+
+- Self-purchase is not allowed.
+- Sold or unavailable listings cannot be purchased.
+- Required shipping details must be provided.
+- Users cannot access orders belonging to other users.
+
+---
+
+## Payments (SSLCOMMERZ)
+
+Bechedaw uses SSLCOMMERZ hosted checkout. Payment success is determined by backend-side transaction validation, not by a frontend redirect alone.
 
 | Method & path | Auth / roles | Notes |
 |---|---|---|
-| `POST /orders` | authenticated buyer | Body: `{listingId, shippingAddress{address/city,…}}`. Price & seller come from the DB listing. Reuses an existing unpaid pending order for the same buyer+listing. Response includes `checkoutUrl` + `stripeError` (null on success) |
-| `GET /orders/mine` · *(alias `GET /orders/my`)* | buyer | Paginated; pending payments lazily re-synced with Stripe |
-| `GET /orders/seller` · *(alias `GET /seller/orders`)* | approved seller | Orders received |
-| `GET /orders/:id` · *(alias `GET /admin/orders/:id` via admin mount)* | buyer, seller, or admin owner | Includes `payment` record |
-| `PATCH /orders/:id/status` | per transition (below) | Body `{status}` |
-| `PATCH /orders/:id/ship` · `/deliver` · `/cancel` · `/refund` | per transition | Aliases injecting the target status into the same handler |
-| `POST /orders/:id/checkout` | buyer (owner) | Retry payment for a pending order — new Checkout Session, **no duplicate order** (409 if already paid) |
-| `GET /orders/admin/all` · *(aliases `GET /orders/admin`, `GET /orders/`, `GET /api/admin/orders`)* | admin | `?status=&paymentStatus=&search=&page=&limit=` |
+| `POST /payments/checkout` | Authenticated buyer | Checkout alias for the order-payment flow. Creates or reuses an eligible pending order and starts hosted checkout. |
+| `POST /payments/verify` | Authenticated buyer who owns the order | Body: `{orderId}`. Checks payment status for the specified order through the backend payment-verification flow. |
+| `GET /payments/status/:orderId` | Buyer who owns the order or admin | Returns the current order/payment status. Suitable for frontend polling after returning from the gateway. |
+| `GET /payments/success` and `POST /payments/success` | Gateway callback | Handles the successful return and validates the transaction with SSLCOMMERZ before updating payment state. |
+| `GET /payments/fail` and `POST /payments/fail` | Gateway callback | Handles a failed payment return. |
+| `GET /payments/cancel` and `POST /payments/cancel` | Gateway callback | Handles a cancelled payment return. |
+| `POST /payments/ipn` | SSLCOMMERZ server notification | Receives an Instant Payment Notification and validates the transaction with the gateway. |
+| `GET /payments` | Admin | Returns payment/transaction records for administration. |
 
-Order transitions (enforced server-side, conditional updates):
-`pending → cancelled (buyer/seller/admin)` · `confirmed → shipped
-(seller/admin, requires paid)` · `shipped → delivered (buyer/admin;
-marks listing sold)` · `delivered → refunded (admin; payment refunded)`.
-Anything else → 400; wrong actor → 403. Orders are never marked paid
-without Stripe verification (below).
+### Payment lifecycle
 
-Errors: self-purchase → 400; sold/unavailable listing → 400; missing
-shipping address → 400; other users' orders → 403.
+1. The authenticated buyer submits an order.
+2. The backend loads the listing and calculates the amount from the database.
+3. The backend creates or reuses an eligible pending order.
+4. The backend creates an SSLCOMMERZ hosted checkout session.
+5. The frontend redirects the buyer to the returned `checkoutUrl`.
+6. SSLCOMMERZ redirects the buyer to the configured success, fail or cancel callback.
+7. The backend validates successful transactions with the SSLCOMMERZ validation API.
+8. The backend checks the transaction ID, transaction status, currency and amount against the order before marking it paid.
+9. The frontend can poll `GET /payments/status/:orderId` to obtain the updated order/payment status.
 
-## Payments (Stripe, no webhooks)
+The IPN endpoint also validates notifications with the gateway. A browser redirect or frontend success message alone must never mark an order as paid.
 
-| Method & path | Auth / roles | Notes |
-|---|---|---|
-| `POST /payments/checkout` | authenticated buyer | Body like `POST /orders`; creates/reuses pending order + Checkout Session, returns `{checkoutUrl, sessionId, order}` |
-| `POST /payments/verify` | authenticated buyer (rate-limited) | Body `{sessionId}` (or `?session_id=`). Backend retrieves the session from Stripe and verifies: exists, `payment_status=paid`, amount_total = DB order amount, currency, order/buyer consistency, not already processed (atomic claim). Only then: payment `paid`, order `paymentStatus=paid`, `status=confirmed`. **A browser landing on the success page alone never marks an order paid** |
-| `GET /payments/status/:orderId` | buyer (owner) or admin | Safe to poll; syncs pending sessions with Stripe |
-| `GET /payments` | admin | Transactions list with buyer/seller summaries |
+### Transaction validation
 
-Checkout creation sends metadata `orderId, listingId, buyerId, sellerId,
-buyerEmail, productTitle, amount, currency` and
-`client_reference_id=orderId`, restricted to card payments, with
-success URL `{FRONTEND_URL}/payment/success?session_id={CHECKOUT_SESSION_ID}`
-and cancel URL `{FRONTEND_URL}/payment/cancelled?orderId=…`.
-There is **no webhook endpoint** and no webhook secret is configured.
-Unpaid/incomplete sessions are left pending (never falsely paid/failed),
-so verification is safe to retry.
+The backend uses the SSLCOMMERZ validation API and checks relevant gateway details, including:
 
-Example (verify):
+- Transaction ID and validation ID.
+- A valid gateway transaction status.
+- BDT currency.
+- The transaction amount against the expected order amount.
+- The transaction's association with the expected order, when the gateway provides that information.
 
-```http
-POST /api/payments/verify   (buyer session cookie or JWT)
-{ "sessionId": "cs_test_…" }
-→ 200 { data: { order: { …, "paymentStatus":"paid", "status":"confirmed" },
-                payment: { …, "status":"paid", "transactionId":"…" }, alreadyProcessed:false } }
+Transactions flagged for additional risk review are not treated as ordinary completed payments.
+
+A stale callback for an older transaction must not overwrite the state of a newer checkout attempt.
+
+### Environment configuration
+
+Configure these variables on the backend:
+
+```env
+SSLCOMMERZ_STORE_ID=
+SSLCOMMERZ_STORE_PASSWORD=
+SSLCOMMERZ_IS_SANDBOX=true
+BACKEND_PUBLIC_URL=
+FRONTEND_URL=
 ```
+
+`SSLCOMMERZ_IS_SANDBOX=true` selects sandbox mode. Store credentials must remain backend-only.
+
+The backend callback URLs must be publicly reachable by SSLCOMMERZ. `BACKEND_PUBLIC_URL` should point to the deployed API origin.
+
+Use sandbox credentials for development and verify the entire flow before treating payments as tested. Live merchant-account activation must be completed by an authorized account holder.
+
+---
 
 ## Reviews
 
 | Method & path | Auth / roles | Notes |
 |---|---|---|
-| `POST /reviews` | buyer of the order | Body `{orderId, rating, comment?}`. Rating must be integer 1–5 (400). Order must be `delivered` (400). Buyer-only (403). One per order — DB unique index, duplicate → 409 |
-| `GET /reviews/mine` · *(alias `GET /reviews/my`)* | authenticated | Own reviews |
-| `GET /reviews` | public | `?listingId=&sellerId=` filters |
-| `GET /reviews/seller/:sellerId` | public | Reviews for a seller (400 on invalid id) |
-| `GET /reviews/admin` · *(alias mount `/api/admin/reviews`)* | admin for `/admin` | Moderation list |
-| `DELETE /reviews/:id` · *(alias `DELETE /api/admin/reviews/:id`)* | review owner or admin | Others → 403 |
+| `POST /reviews` | Buyer of the order | Body: `{orderId, rating, comment?}`. Rating must be an integer from 1 to 5. The order must be delivered. One review per order. |
+| `GET /reviews/mine` *(alias `GET /reviews/my`)* | Authenticated | Returns the user's reviews. |
+| `GET /reviews` | Public | Supports `?listingId=&sellerId=` filters. |
+| `GET /reviews/seller/:sellerId` | Public | Returns reviews for a seller. |
+| `GET /reviews/admin` *(alias mount `/api/admin/reviews`)* | Admin | Admin review moderation list. |
+| `DELETE /reviews/:id` *(alias `DELETE /api/admin/reviews/:id`)* | Review owner or admin | Deletes a review. Other users cannot delete it. |
+
+---
 
 ## Notifications
 
 | Method & path | Auth | Notes |
 |---|---|---|
-| `GET /notifications/mine` | authenticated | Latest 50, newest first |
-| `PATCH /notifications/:id/read` | authenticated owner | Scoped to the owner (others silently no-op) |
-| `PATCH /notifications/read-all` | authenticated | Marks all own notifications read |
+| `GET /notifications/mine` | Authenticated | Returns recent notifications, newest first. |
+| `PATCH /notifications/:id/read` | Authenticated owner | Marks the user's notification as read. |
+| `PATCH /notifications/read-all` | Authenticated | Marks all of the user's notifications as read. |
 
-Generated for: seller-application decisions, listing approve/reject,
-new order, payment verified, order status changes.
+Notifications can be generated for seller-application decisions, listing moderation, new orders, verified payments and order-status changes.
 
-## Analytics (MongoDB aggregations)
+---
 
-| Method & path | Auth / roles | Returns (computed in MongoDB) |
+## Analytics
+
+All analytics are calculated from MongoDB aggregation queries.
+
+| Method & path | Auth / roles | Returns |
 |---|---|---|
-| `GET /dashboard/admin` | admin | Total users/sellers (pending/approved), total listings, status distribution, total orders, paid revenue, monthly orders/listings/revenue (6 mo), popular categories, application-status counts |
-| `GET /dashboard/seller` | approved seller | Listing counts by status, paid orders + revenue, pending shipments (confirmed+paid), monthly sales, recent orders |
-| `GET /dashboard/user` | authenticated | Total orders, total spent (paid), wishlist count, recent orders, recent reviews |
+| `GET /dashboard/admin` | Admin | User and seller counts, listing statistics, order totals, paid revenue, monthly activity, popular categories and application counts. |
+| `GET /dashboard/seller` | Approved seller | Seller listing counts, paid orders/revenue, pending shipments, monthly sales and recent orders. |
+| `GET /dashboard/user` | Authenticated | Order totals, paid spending, wishlist count, recent orders and recent reviews. |
+
+---
 
 ## AI Assistant
 
 | Method & path | Auth | Body | Notes |
 |---|---|---|---|
-| `POST /ai-assistant/chat` | public, rate-limited (20/min/IP) | `{message}` (required, 400 if empty) | Searches MongoDB (keywords/budget/city) for approved listings, then answers with Gemini (server-side key) **grounded only in those records** or a rule-based fallback. Returns `{reply, listings[]}`; listings are real DB records with real prices. FAQ topics: selling, payments, reviews, delivery, refunds |
+| `POST /ai-assistant/chat` | Public, rate-limited | `{message}` | Searches MongoDB for approved listings and uses Gemini when configured. Without a Gemini key, a rule-based fallback can answer using available listing data. |
+
+The assistant's listing recommendations are based on records returned by the application rather than invented product availability or prices.
+
+---
 
 ## Image uploads (ImgBB)
 
 | Method & path | Auth / roles | Body | Notes |
 |---|---|---|---|
-| `POST /uploads/image` | authenticated, rate-limited (30/min/IP) | `multipart/form-data`, field `image` | JPEG/PNG/WebP/GIF by **MIME and magic bytes**, ≤ 5 MB (413). Forwards to ImgBB with the server-only API key; 30s timeout. → `{data:{url, displayUrl, thumbUrl, type, size}}`. Unsupported → 400, ImgBB/network failure → 502, unconfigured key → 503. No temp files are written; identity documents must never be uploaded here |
+| `POST /uploads/image` | Authenticated, rate-limited | `multipart/form-data`, field `image` | Accepts supported image formats within the configured size limit and forwards the image to ImgBB using a backend-only API key. |
 
-## Admin operations (summary)
+The endpoint returns the uploaded image URL information. An unsupported image is rejected; upstream or network failures return an error. If ImgBB is not configured, the endpoint is unavailable.
 
-Admin-gated: user list/detail/patch, category mutations, listing
-`admin/all` + `moderate`, seller-application list/decide,
-`GET /orders/admin/all` (+ aliases), `GET /payments`,
-`GET /reviews/admin`, dashboards/admin. Buyers and sellers receive 403
-on all of them (verified by tests).
+Do not upload private identity documents through the public image-upload endpoint.
+
+---
+
+## Admin operations
+
+Admin-only operations include:
+
+- User list, details and account management.
+- Category creation, editing and deletion.
+- Listing moderation and featured-listing management.
+- Seller-application review and decisions.
+- Admin order listing and order management.
+- Payment transaction listing.
+- Review moderation.
+- Admin analytics dashboard.
+
+Buyers and sellers must receive a forbidden response when attempting admin-only operations.

@@ -1,7 +1,7 @@
 {
   "name": "bechedaw-app",
   "version": "1.0.0",
-  "description": "Bechedaw.com marketplace API (Express + MongoDB + Better Auth + Stripe)",
+  "description": "Bechedaw.com marketplace API (Express + MongoDB + Better Auth + SSLCOMMERZ)",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -21,8 +21,7 @@
     "express": "^5.3.0",
     "jose": "^6.3.1",
     "mongodb": "^7.10.1",
-    "multer": "^2.5.0",
-    "stripe": "^23.4.0"
+    "multer": "^2.5.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

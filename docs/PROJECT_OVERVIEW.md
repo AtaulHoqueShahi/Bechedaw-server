@@ -1,74 +1,217 @@
+
 # Bechedaw.com — Community Buy & Sell Marketplace
 
-A complete second-hand marketplace for Bangladesh: buyers browse moderated listings from verified sellers, pay securely with **Stripe Checkout**, and review sellers after delivery. There are three roles — **admin**, **seller**, and **user (buyer)** — plus an AI shopping assistant (**Bechedaw Assistant**, Google Gemini) that recommends *real* listings from MongoDB.
+Bechedaw.com is a community buy-and-sell marketplace for Bangladesh, developed for Programming Hero Mission SCIC Assignment 10.
 
-This project was converted from the previous Study Circle scaffold: the existing Better Auth (MongoDB adapter + JWT plugin), MongoDB connection, CORS and error-handling foundations were preserved and extended into the full marketplace below.
+The platform allows buyers to browse marketplace listings, purchase products, manage orders, save favorites, and review sellers. Sellers can publish listings after admin approval. Administrators manage users, listings, seller applications, categories, orders, and transactions.
+
+The project also includes **Bechedaw Assistant**, an AI shopping assistant powered by Google Gemini that recommends real listings from MongoDB.
+
+The application has three roles: **admin**, **seller**, and **user (buyer)**.
+
+## Live deployment and repositories
+
+| Item | Link |
+|---|---|
+| Live website | https://bechedaw-com-three.vercel.app/ |
+| Backend API | https://bechedaw-server-mu.vercel.app/ |
+| Frontend repository | https://github.com/AtaulHoqueShahi/Bechedaw.com |
+| Backend repository | https://github.com/AtaulHoqueShahi/Bechedaw-server |
+
+The project consists of two separately maintained packages and repositories:
+
+- `web/` — Next.js frontend.
+- `app/` — Express.js backend.
+
+## Project background
+
+This project was converted from the previous Study Circle scaffold. The existing Better Auth authentication foundation, MongoDB connection, CORS configuration, and error-handling infrastructure were extended into a full marketplace application.
 
 ## Features
 
-**Public**
-- Homepage with dynamic featured listings & categories, How It Works, Why Bechedaw, seller CTA
-- Browse listings with **server-side search, filters (category/condition/location/price), sorting and pagination** synced to the URL
-- Listing details (gallery, seller card, reviews, wishlist, Buy Now)
-- Categories, About, Contact, Terms, 404, 403 pages; responsive navbar + footer
+### Public marketplace
 
-**Auth & roles**
-- Better Auth email/password (cookie session **and** verified JWT via JWKS for API calls)
-- Google OAuth on Login and Register (existing Better Auth client; absolute frontend return URL, separate from Google's backend callback URI). Google sign-up always creates a normal buyer account
-- Registration as **Buyer** (active immediately) or **Seller** (`sellerStatus: pending` — cannot list until approved)
-- Password rules: ≥6 chars, one uppercase, one lowercase (frontend + backend hook)
-- Existing buyers can apply to become sellers (business name/description + NID) → admin approves/rejects → role updated
-- Backend RBAC middleware: authenticated, admin-only, approved-seller-only; ownership checks on every resource
+- Homepage with dynamic featured listings and categories.
+- Browse marketplace listings with server-side search, filtering, sorting, and pagination.
+- Filters for category, condition, location, and price range.
+- Listing detail pages with image gallery, seller information, reviews, wishlist, and Buy Now functionality.
+- About, Contact, Terms, 404, and 403 pages.
+- Responsive navigation bar and footer.
 
-**Marketplace**
-- Sellers: create/edit/delete listings (start `pending`, public after approval), sales with ship action, purchases, profile, analytics
-- Buyers: orders with valid status transitions (pending→confirmed→shipped→delivered), mark delivered, receipt download, wishlist, reviews (delivered orders only, one per order)
-- Admin: users (ban/unban/promote), seller applications & accounts, listings moderation (approve/reject/feature/remove), category CRUD, orders, transactions, reviews
-- MongoDB **aggregation** analytics for admin/seller/user dashboards (monthly trends, popular categories, revenue…)
-- Notifications (seller approval, listing moderation, payments, order status changes)
-- Bechedaw Assistant: conversational, searches real approved listings by keywords/budget/location, explains conditions, answers FAQs. Gemini key stays server-side; graceful fallback to rule-based answers over real DB results.
-- ImgBB image uploads (`POST /api/uploads/image`, authenticated + rate-limited, MIME + magic-byte validation, 5 MB cap) wired into the listing form (multiple images with preview/progress/remove) and profile form; the ImgBB key never reaches the browser
+### Authentication and roles
 
-**Payments (Stripe, no webhooks)**
-1. Buyer submits shipping details → backend fetches the listing from MongoDB (price from DB, never the client), creates a pending order + payment, and a Stripe Checkout Session with metadata (`orderId, listingId, buyerId, sellerId, amount, currency…`) and `client_reference_id`.
-2. Stripe redirects to `/payment/success?session_id=…` → frontend calls `POST /api/payments/verify`.
-3. Backend retrieves the session from Stripe with the secret key and checks: session exists, `payment_status === paid`, amount & currency match the DB order, buyer matches, not already processed (atomic claim + unique indexes = idempotent).
-4. Only then: payment → `paid`, order `paymentStatus: paid`, `status: confirmed`, seller + buyer notified.
-5. Cancellation keeps the order pending and the session intact — retry reuses the same order. Pending payments can be re-synced anytime via `GET /api/payments/status/:orderId` (also lazily on order views). **No webhook route exists.**
+- Better Auth email/password authentication.
+- Session-cookie authentication and JWT verification through JWKS.
+- Google OAuth on Login and Register pages.
+- Buyer registration with immediate buyer access.
+- Seller registration with pending approval status.
+- Server-side role assignment and backend role-based access control.
+- Existing buyers can apply to become sellers.
+- Admin approval or rejection of seller applications.
+- Password validation requiring at least six characters, including an uppercase and lowercase letter.
+
+Google sign-ups are assigned the buyer role. Clients cannot directly assign themselves administrative or seller roles.
+
+### Marketplace operations
+
+**Sellers**
+- Create, edit, and delete listings.
+- Submit new listings for admin approval.
+- Manage sales and orders.
+- Update permitted order statuses.
+- View seller dashboard and analytics.
+- Manage their profile.
+
+**Buyers**
+- Browse and purchase approved listings.
+- Manage orders and view order details.
+- Retry eligible unpaid checkout attempts.
+- Download order receipts.
+- Maintain a wishlist.
+- Review sellers after successful delivery.
+
+**Administrators**
+- Manage users and account status.
+- Approve or reject seller applications.
+- Approve, reject, feature, and remove listings.
+- Manage categories.
+- View and manage orders.
+- View payment transactions.
+- Moderate reviews.
+- Access administrative analytics.
+
+### Analytics and notifications
+
+- MongoDB aggregation analytics for admin, seller, and buyer dashboards.
+- Monthly trends, popular categories, order statistics, and revenue summaries.
+- In-app notifications for seller-application decisions, listing moderation, new orders, payment verification, and order-status changes.
+
+### Bechedaw Assistant
+
+The AI assistant provides conversational marketplace search and recommendations.
+
+- Searches actual approved listings by keywords, budget, and location.
+- Provides product recommendations based on MongoDB records.
+- Answers marketplace FAQs about selling, payments, reviews, delivery, and refunds.
+- Uses Gemini when configured.
+- Provides a rule-based fallback when a live Gemini response is unavailable.
+- Keeps the Gemini API key on the backend.
+
+Recommendations are grounded in available listing records rather than invented products or prices.
+
+### Image uploads
+
+- ImgBB integration through the authenticated backend upload endpoint.
+- Multiple listing images with preview, progress, and removal controls.
+- Profile image uploads.
+- MIME type and file-signature validation.
+- Maximum upload size enforced by the backend.
+- ImgBB API credentials remain server-side.
+
+Private seller identity references are not uploaded through the public image-upload endpoint.
+
+## Payments — SSLCOMMERZ hosted checkout
+
+Bechedaw uses **SSLCOMMERZ** for marketplace order payments. The checkout is hosted by the payment gateway; payment credentials and verification logic remain on the backend.
+
+### Payment flow
+
+1. A buyer submits an order with shipping information.
+2. The backend loads the listing and calculates the price from MongoDB.
+3. The backend creates or reuses an eligible pending order and payment record.
+4. The backend requests an SSLCOMMERZ hosted checkout session.
+5. The frontend redirects the buyer to the returned checkout URL.
+6. SSLCOMMERZ returns the buyer through the configured success, failure, or cancellation callback.
+7. The backend validates successful transactions using the SSLCOMMERZ validation API.
+8. The backend checks transaction identity, gateway status, currency, amount, and order association.
+9. Only after successful backend verification can the order be marked paid and confirmed.
+10. The frontend checks the order's current payment state using the backend status endpoint.
+
+The backend also exposes an SSLCOMMERZ IPN endpoint for gateway notifications. IPN data must be validated with the gateway before being treated as a successful payment.
+
+A browser redirect or frontend success message alone is never proof of payment.
+
+### Payment endpoints
+
+- `POST /api/orders` — creates or reuses an order and starts checkout.
+- `POST /api/orders/:id/checkout` — retries eligible checkout attempts.
+- `POST /api/payments/checkout` — payment checkout alias.
+- `POST /api/payments/verify` — authenticated order payment verification.
+- `GET /api/payments/status/:orderId` — returns order payment status.
+- `GET /api/payments/success` and `POST /api/payments/success` — successful gateway callback.
+- `GET /api/payments/fail` and `POST /api/payments/fail` — failed payment callback.
+- `GET /api/payments/cancel` and `POST /api/payments/cancel` — cancellation callback.
+- `POST /api/payments/ipn` — SSLCOMMERZ Instant Payment Notification.
+- `GET /api/payments` — admin transaction listing.
+
+### Payment configuration
+
+Backend-only environment variables:
+
+- `SSLCOMMERZ_STORE_ID`
+- `SSLCOMMERZ_STORE_PASSWORD`
+- `SSLCOMMERZ_IS_SANDBOX`
+- `BACKEND_PUBLIC_URL`
+
+The frontend return origin is configured through `FRONTEND_URL`.
+
+Use sandbox mode and sandbox credentials for development testing. A complete successful sandbox checkout, callback, and backend validation cycle must pass before the payment integration can be considered end-to-end verified.
+
+Actual SSLCOMMERZ refunds are not automatically processed by the application's refund-status operation.
 
 ## Tech stack
 
-| Layer | Tech |
+| Layer | Technologies |
 |---|---|
-| Frontend (`web/`) | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, Framer Motion, Lucide, Sonner, Better Auth client |
-| Backend (`app/`) | Express 5, MongoDB (native driver), Better Auth + Mongo adapter + JWT plugin, Stripe SDK, jose (JWKS verification) |
-| AI | Google Gemini REST API (server-side only) |
-| Payments | Stripe Checkout (card), server-side verification, **no webhooks** |
-| Images | ImgBB via backend upload endpoint (multer, memory storage) |
+| Frontend | Next.js 16 App Router, React 19, TypeScript, Tailwind CSS v4 |
+| UI and interactions | Framer Motion, Lucide React, Sonner |
+| Authentication | Better Auth client |
+| Backend | Express 5, Node.js |
+| Database | MongoDB native driver |
+| Authentication server | Better Auth, MongoDB adapter, JWT plugin |
+| JWT verification | jose |
+| Payment gateway | SSLCOMMERZ hosted checkout and server-side transaction validation |
+| AI | Google Gemini REST API |
+| Image hosting | ImgBB through backend upload endpoint |
+| File uploads | Multer memory storage |
 
 ## Folder structure
 
-```
+```text
 project-root/
-├── app/                  # Express.js backend
+├── app/                         # Express.js backend
 │   ├── src/
-│   │   ├── config/       # db.js (Mongo), auth.js (Better Auth), indexes.js
-│   │   ├── modules/      # auth-adjacent: users, categories, listings, orders,
-│   │   │                 # payments, reviews, sellerApplications, notifications,
-│   │   │                 # dashboard, aiAssistant, uploads (routes + services)
-│   │   ├── middleware/   # auth (verify JWT/session, RBAC), errorHandler, rateLimit
-│   │   ├── utils/        # ApiError, helpers (ids, pagination, notify)
-│   │   ├── scripts/      # seed.js
-│   │   ├── app.js        # wiring, CORS, health check
-│   │   └── server.js     # entry point
+│   │   ├── config/              # MongoDB, Better Auth, indexes
+│   │   ├── modules/             # Feature modules
+│   │   │   ├── users/
+│   │   │   ├── categories/
+│   │   │   ├── listings/
+│   │   │   ├── orders/
+│   │   │   ├── payments/
+│   │   │   ├── reviews/
+│   │   │   ├── sellerApplications/
+│   │   │   ├── notifications/
+│   │   │   ├── dashboard/
+│   │   │   ├── aiAssistant/
+│   │   │   └── uploads/
+│   │   ├── middleware/          # Authentication, RBAC, error handling
+│   │   ├── utils/               # API errors and helper functions
+│   │   ├── scripts/             # Database seed script
+│   │   ├── app.js
+│   │   └── server.js
+│   ├── docs/
 │   ├── package.json
 │   └── .env.example
-├── web/                  # Next.js frontend
-│   ├── app/              # public pages + dashboards (user/seller/admin)
-│   ├── components/       # Navbar, Footer, ListingCard, AssistantChat, guards…
-│   ├── lib/              # api client, auth-client, types, format
+│
+├── web/                         # Next.js frontend
+│   ├── app/                     # Public pages and dashboards
+│   ├── components/              # Shared UI components
+│   ├── context/                 # Application contexts
+│   ├── lib/                     # API, auth, types, utilities
+│   ├── docs/
+│   ├── package.json
 │   └── .env.example
-├── README.md
+│
 └── .gitignore
 ```
 
@@ -79,10 +222,23 @@ project-root/
 ```bash
 cd app
 npm install
-cp .env.example .env   # fill in values (see below)
-npm run seed           # optional: demo accounts + categories + sample listings
-npm run dev            # http://localhost:5000
+cp .env.example .env
 ```
+
+Configure the backend environment variables, then run:
+
+```bash
+npm run seed
+npm run dev
+```
+
+The development backend normally runs at:
+
+```text
+http://localhost:5000
+```
+
+The seed command is optional and creates demo accounts, categories, and sample listings.
 
 ### 2. Frontend (`web/`)
 
@@ -90,95 +246,185 @@ npm run dev            # http://localhost:5000
 cd web
 npm install
 cp .env.example .env.local
-npm run dev            # http://localhost:3000
+npm run dev
 ```
 
-Production: `npm run build && npm start` in each folder.
+The development frontend normally runs at:
 
-### Environment variables
+```text
+http://localhost:3000
+```
 
-Backend `app/.env`:
+For production:
 
-| Variable | Purpose |
-|---|---|
-| `PORT` | API port (default 5000) |
-| `MONGODB_URI`, `DB_NAME` | MongoDB connection string / database name |
-| `FRONTEND_URL` | Comma-separated allowed CORS origins (deployed web URL in production) |
-| `BETTER_AUTH_URL` | Public base URL of this API |
-| `BETTER_AUTH_SECRET` | ≥32 chars secret — generate with `openssl rand -base64 32` |
-| `TRUSTED_ORIGINS` | Better Auth trusted origins (must include the frontend origin) |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional; enables Google OAuth when both are set (callback: `{BETTER_AUTH_URL}/api/auth/callback/google`) |
-| `IMGBB_API_KEY`, `IMGBB_API_URL` | Optional; enables image uploads (URL defaults to `https://api.imgbb.com/1/upload`) |
-| `STRIPE_SECRET_KEY` | Stripe secret key (test or live) — server only |
-| `STRIPE_CURRENCY` | 3-letter currency, e.g. `bdt` |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini API key and model (e.g. `gemini-2.0-flash`) |
-| `SEED_PASSWORD` | Password for seeded demo accounts (dev only) |
+```bash
+npm run build
+npm start
+```
 
-Frontend `web/.env.local`:
+Run the production commands separately in the frontend and backend packages.
+
+## Environment variables
+
+### Backend — `app/.env`
 
 | Variable | Purpose |
 |---|---|
-| `NEXT_PUBLIC_API_URL` | API origin, e.g. `http://localhost:5000` |
-| `NEXT_PUBLIC_AUTH_URL` | Same origin (Better Auth base URL) |
-| `NEXT_PUBLIC_FRONTEND_URL` | Optional; absolute frontend origin for the post-Google-OAuth return (defaults to `http://localhost:3000`, must be in backend `TRUSTED_ORIGINS`) |
+| `PORT` | Backend port (default 5000) |
+| `NODE_ENV` | Runtime environment |
+| `MONGODB_URI` | MongoDB connection string |
+| `DB_NAME` | MongoDB database name |
+| `BETTER_AUTH_URL` | Public backend base URL |
+| `BETTER_AUTH_SECRET` | Better Auth signing secret |
+| `FRONTEND_URL` | Comma-separated frontend origins for CORS and payment return redirects |
+| `TRUSTED_ORIGINS` | Better Auth trusted frontend origins |
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
+| `SSLCOMMERZ_STORE_ID` | SSLCOMMERZ store ID |
+| `SSLCOMMERZ_STORE_PASSWORD` | SSLCOMMERZ store password |
+| `SSLCOMMERZ_IS_SANDBOX` | Selects sandbox mode when set to `true` |
+| `BACKEND_PUBLIC_URL` | Public backend origin used for payment callbacks |
+| `IMGBB_API_KEY` | ImgBB API key |
+| `IMGBB_API_URL` | ImgBB upload endpoint override |
+| `GEMINI_API_KEY` | Google Gemini API key |
+| `GEMINI_MODEL` | Gemini model selection |
+| `SEED_PASSWORD` | Password for seeded demo accounts |
 
-> In production set `FRONTEND_URL`/`TRUSTED_ORIGINS` to your deployed web domain and the `NEXT_PUBLIC_*` URLs to your deployed API domain. Success/cancel URLs are derived from `FRONTEND_URL` automatically.
+### Frontend — `web/.env.local`
 
-## Test accounts (created by `npm run seed`)
+| Variable | Purpose |
+|---|---|
+| `NEXT_PUBLIC_API_URL` | Backend API origin |
+| `NEXT_PUBLIC_AUTH_URL` | Better Auth backend origin |
+| `NEXT_PUBLIC_FRONTEND_URL` | Absolute frontend origin for Google OAuth return URL |
 
-| Role | Email | Password |
-|---|---|---|
-| Admin | admin@bechedaw.test | `Bechedaw@123` (or your `SEED_PASSWORD`) |
-| Buyer | buyer@bechedaw.test | same |
-| Approved Seller | seller@bechedaw.test | same |
+> Keep all backend credentials and secrets on the backend. Do not add MongoDB, Better Auth, Google client secret, SSLCOMMERZ, Gemini, or ImgBB secrets to frontend environment variables.
 
-The seed also creates 6 categories and 4 approved sample listings. Re-running it is safe (idempotent).
+For deployment, configure the public frontend and backend URLs consistently. The backend must allow the frontend origin through CORS and Better Auth trusted origins.
 
 ## API overview
 
-Base: `{API}/api` · Auth endpoints (`/api/auth/*`) are served by Better Auth. All other protected routes accept the session cookie and/or a Better Auth JWT (`Authorization: Bearer …`, verified against JWKS). Responses: `{ success, message, data?, pagination? }`.
+Base URL: `{API_ORIGIN}/api`
 
-| Area | Endpoints |
+Protected endpoints accept a Better Auth session cookie or a JWT bearer token verified against the backend JWKS.
+
+| Area | Main endpoints |
 |---|---|
 | Health | `GET /api/health` |
-| Users | `GET/PATCH /users/me`, `GET/POST/DELETE /users/me/wishlist[/:id]`, admin `GET /users`, `GET/PATCH /users/:id` |
-| Categories | `GET /categories`, admin `POST/PATCH/DELETE /categories[/:id]` |
-| Listings | `GET /listings` (search/filter/sort/paginate), `GET /listings/featured`, `GET /listings/:id`, seller `POST /listings`, `GET /listings/mine`, `PATCH/DELETE /listings/:id`, admin `GET /listings/admin/all`, `PATCH /listings/:id/moderate` |
-| Seller applications | `POST /seller-applications`, `GET /seller-applications/mine`, admin `GET /seller-applications`, `PATCH /seller-applications/:id` |
-| Orders | `POST /orders` (creates order + Stripe checkout), `GET /orders/mine` (alias `/my`), `GET /orders/seller` (alias `GET /seller/orders`), `GET /orders/:id`, `PATCH /orders/:id/status` (aliases `/ship`, `/deliver`, `/cancel`, `/refund`), `POST /orders/:id/checkout` (retry), admin `GET /orders/admin/all` (aliases under `/admin/orders`) |
-| Payments | `POST /payments/checkout`, `POST /payments/verify {sessionId}`, `GET /payments/status/:orderId`, admin `GET /payments` |
-| Wishlist | Canonical `GET/POST/DELETE /users/me/wishlist[/:listingId]`; aliases under `/wishlist` |
-| Reviews | `POST /reviews`, `GET /reviews` (?listingId/sellerId), `GET /reviews/seller/:sellerId`, `GET /reviews/mine` (alias `/my`), `DELETE /reviews/:id`; admin via `/admin/reviews` |
-| Notifications | `GET /notifications/mine`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all` |
-| Dashboards | `GET /dashboard/admin`, `GET /dashboard/seller`, `GET /dashboard/user` (MongoDB aggregations) |
-| AI Assistant | `POST /ai-assistant/chat {message}` → `{reply, listings}` |
-| Image uploads | `POST /uploads/image` (authenticated, multipart, ImgBB; see [BACKEND_API_REFERENCE.md](BACKEND_API_REFERENCE.md)) |
+| Authentication | `/api/auth/*` |
+| Users | `GET/PATCH /users/me`, admin `GET /users`, `GET/PATCH /users/:id` |
+| Wishlist | `GET/POST/DELETE /users/me/wishlist` and listing-specific routes |
+| Categories | `GET /categories`, admin `POST/PATCH/DELETE /categories` |
+| Listings | `GET /listings`, `GET /listings/featured`, `GET /listings/:id`, seller listing operations, admin moderation |
+| Seller applications | `POST /seller-applications`, `GET /seller-applications/mine`, admin review endpoints |
+| Orders | `POST /orders`, buyer/seller order queries, order details and status updates |
+| Payments | SSLCOMMERZ checkout, verification, callbacks, IPN, status and admin transaction endpoints |
+| Reviews | `POST /reviews`, public review queries, admin moderation |
+| Notifications | `GET /notifications/mine`, mark read, mark all read |
+| Dashboards | `GET /dashboard/admin`, `/dashboard/seller`, `/dashboard/user` |
+| AI Assistant | `POST /ai-assistant/chat` |
+| Image uploads | `POST /uploads/image` |
 
-Full endpoint-by-endpoint details (auth, roles, bodies, validation, errors): [BACKEND_API_REFERENCE.md](BACKEND_API_REFERENCE.md). Architecture and business rules: [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md). Frontend routes/components: [FRONTEND_REFERENCE.md](../../web/docs/FRONTEND_REFERENCE.md).
+For complete endpoint documentation, authentication rules, request bodies, validation, and error behavior, see [BACKEND_API_REFERENCE.md](BACKEND_API_REFERENCE.md).
 
-## Screenshots
+For application architecture and business rules, see [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md).
 
-_Screenshots coming soon — homepage, browse/search, listing detail with checkout, seller dashboard, and admin dashboard will be added here after visual capture._
+For frontend routes, components, and client-side architecture, see [FRONTEND_REFERENCE.md](../../web/docs/FRONTEND_REFERENCE.md).
+
+## Important business rules
+
+- New listings start as pending and require admin approval.
+- Only approved and available listings are publicly purchasable.
+- Sellers must be approved before creating public listings.
+- Buyers cannot purchase their own listings.
+- Listing prices are calculated by the backend from MongoDB records.
+- Sold listings cannot be purchased again.
+- Listing deletion is soft so historical order information remains available.
+- Reviews are limited to buyers after order delivery.
+- Only one review is allowed per order.
+- Users cannot assign themselves administrative or seller roles.
+- Banned users cannot use protected functionality.
+- A browser redirect cannot independently mark an order paid.
+- The backend validates gateway transactions before accepting payment.
+
+## Testing and verification
+
+### Backend
+
+```bash
+npm run lint
+curl http://localhost:5000/api/health
+```
+
+### Frontend
+
+```bash
+npx tsc --noEmit
+npm run lint
+npm run build
+```
+
+### Payment testing
+
+Use SSLCOMMERZ sandbox mode and test the complete checkout process:
+
+1. Create an eligible buyer order.
+2. Confirm that the backend returns a checkout URL.
+3. Complete a sandbox payment.
+4. Confirm that the gateway callback reaches the backend.
+5. Confirm that backend transaction validation succeeds.
+6. Confirm that the order and payment statuses update correctly.
+7. Test failure, cancellation, and retry behavior.
+
+A successful checkout URL alone is not proof that the full payment flow works.
 
 ## Deployment
 
-1. Deploy `app/` (any Node host): set all env vars, `npm install`, `npm run start`. Point `BETTER_AUTH_URL` at the public API URL.
-2. Deploy `web/` (Vercel or any Node host): set `NEXT_PUBLIC_API_URL`/`NEXT_PUBLIC_AUTH_URL` to the API URL and `NEXT_PUBLIC_FRONTEND_URL` to the deployed web origin, `npm run build`, `npm run start`. Also authorize the production Google redirect URI (`{BETTER_AUTH_URL}/api/auth/callback/google`) in Google Cloud Console.
-3. Set `FRONTEND_URL` on the API to the deployed web URL so CORS, Better Auth trusted origins and Stripe return URLs are correct.
-4. Verify `GET /api/health` returns database connected.
+The application is deployed as two separate projects.
 
-- **Live URL:** _to be added after deployment_
-- **Client repo:** _https://github.com/your-username/bechedaw-client_
-- **Server repo:** _https://github.com/your-username/bechedaw-server_
+**Frontend**
+
+```text
+https://bechedaw-com-three.vercel.app/
+```
+
+**Backend**
+
+```text
+https://bechedaw-server-mu.vercel.app/
+```
+
+Deployment checklist:
+
+1. Configure the backend MongoDB connection and database name.
+2. Configure `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`.
+3. Set `FRONTEND_URL` and `TRUSTED_ORIGINS` to the deployed frontend origin.
+4. Configure the Google OAuth backend callback URI if Google sign-in is enabled.
+5. Configure `BACKEND_PUBLIC_URL` so the payment gateway can reach callback endpoints.
+6. Add SSLCOMMERZ sandbox credentials for sandbox testing.
+7. Add the frontend public API and authentication URLs.
+8. Confirm that the backend health endpoint reports a successful database connection.
+9. Verify authentication, marketplace operations, and the complete sandbox payment flow.
 
 ## Key npm packages
 
-Backend: `express`, `mongodb`, `better-auth`, `@better-auth/mongo-adapter`, `jose`, `stripe`, `multer`, `cors`, `dotenv`.
-Frontend: `next`, `react`, `better-auth`, `framer-motion`, `lucide-react`, `sonner`, `tailwindcss`.
+**Backend**
 
-## Notes
+`express`, `mongodb`, `better-auth`, `@better-auth/mongo-adapter`, `jose`, `multer`, `cors`, `dotenv`, `nodemailer`.
 
-- Database transactions are not assumed: payment/order transitions use conditional updates (`findOneAndUpdate` with status guards) plus unique indexes (`reviews.orderId`, `payments.orderId`, and a **partial** unique `payments.transactionId` over non-null values — a sparse index would still collide on explicit `null`s from pending payments) for safe, idempotent behavior on any MongoDB deployment.
-- Status honestly stated: Google sign-in initiation/callback wiring and Stripe checkout creation/verification-rejection are live-tested, but a complete Google-account login and a complete test-card payment have not been executed in this environment. See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) §14.
-- Listing deletion is a soft delete (`status: "deleted"`) so order history/snapshots are preserved.
-- Sessions are never cleared by frontend API errors — a failed request, Stripe redirect, or cancellation cannot log a user out.
+**Frontend**
+
+`next`, `react`, `better-auth`, `framer-motion`, `lucide-react`, `sonner`, `tailwindcss`.
+
+## Project notes and current limitations
+
+- The frontend and backend use separate Git repositories.
+- MongoDB indexes enforce important uniqueness rules for reviews and payments.
+- The payment transaction ID index is partial so pending payment records without transaction IDs can coexist.
+- Payment and order transitions use backend-side validation and conditional updates.
+- The complete SSLCOMMERZ sandbox payment flow still requires end-to-end verification.
+- A complete Google sign-in using a real Google account has not been confirmed.
+- Live Gemini responses depend on valid server-side credentials and model configuration.
+- Actual gateway refunds are not automatically processed by the application's refund-status operation.
+- Rate limiting is in-memory per backend process.
+- Frontend API failures do not automatically clear the user's authentication session.
