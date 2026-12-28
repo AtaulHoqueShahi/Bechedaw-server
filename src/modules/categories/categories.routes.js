@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { col, requireId, serialize, escapeRegex } from "../../utils/helpers.js";
 import { ApiError, asyncHandler, ok } from "../../utils/apiError.js";
-import { authenticate, requireAdmin } from "../../middleware/auth.js";
+import { authenticate, optionalAuth, requireAdmin } from "../../middleware/auth.js";
 
 const r = Router();
 const C = () => col("categories");
 
-r.get("/", asyncHandler(async (req, res) => {
+r.get("/", optionalAuth, asyncHandler(async (req, res) => {
   const filter = req.query.includeInactive === "true" && req.user?.role === "admin" ? {} : { isActive: { $ne: false } };
   const docs = await C().find(filter).sort({ name: 1 }).toArray();
   // attach listing counts
@@ -33,6 +33,12 @@ r.patch("/:id", authenticate, requireAdmin, asyncHandler(async (req, res) => {
   const allowed = {};
   for (const k of ["name", "description", "image", "isActive"]) if (req.body?.[k] !== undefined) allowed[k] = req.body[k];
   if (!Object.keys(allowed).length) throw new ApiError(400, "No updatable fields provided");
+  if (allowed.name !== undefined) {
+    allowed.name = String(allowed.name).trim();
+    if (!allowed.name) throw new ApiError(400, "Category name cannot be empty");
+    const dup = await C().findOne({ _id: { $ne: id }, name: { $regex: `^${escapeRegex(allowed.name)}$`, $options: "i" } });
+    if (dup) throw new ApiError(409, "A category with this name already exists");
+  }
   allowed.updatedAt = new Date();
   const updated = await C().findOneAndUpdate({ _id: id }, { $set: allowed }, { returnDocument: "after" });
   if (!updated) throw new ApiError(404, "Category not found");
