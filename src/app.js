@@ -15,6 +15,7 @@ import sellerApplicationsRouter from "./modules/sellerApplications/sellerApplica
 import notificationsRouter from "./modules/notifications/notifications.routes.js";
 import dashboardRouter from "./modules/dashboard/dashboard.routes.js";
 import aiAssistantRouter from "./modules/aiAssistant/aiAssistant.routes.js";
+import uploadsRouter from "./modules/uploads/uploads.routes.js";
 
 const app = express();
 const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:3000")
@@ -55,6 +56,7 @@ app.use("/api/seller-applications", sellerApplicationsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/ai-assistant", aiAssistantRouter);
+app.use("/api/uploads", uploadsRouter);
 
 app.use(notFound);
 app.use(errorHandler);
