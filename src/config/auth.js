@@ -47,6 +47,22 @@ export const auth = betterAuth({
     minPasswordLength: 6,
   },
 
+  // Google OAuth (callback: {BETTER_AUTH_URL}/api/auth/callback/google).
+  // Only registered when both credentials are configured, so a missing
+  // env var never prevents the server (or email/password auth) starting.
+  // New Google users are created as normal buyers via the user.create
+  // hook below (registrationType unset -> role "user", never admin/seller).
+  socialProviders: {
+    ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+      ? {
+          google: {
+            clientId: process.env.GOOGLE_CLIENT_ID,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          },
+        }
+      : {}),
+  },
+
   // User configuration
   user: {
     modelName: "users",
