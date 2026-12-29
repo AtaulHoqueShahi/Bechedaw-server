@@ -48,20 +48,36 @@ const allowedOrigins = (
 
 app.disable("x-powered-by");
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
+// Regular frontend API requests must pass the CORS allow-list.
+const corsMiddleware = cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
 
-      return callback(new Error("Origin not allowed by CORS"));
-    },
-    credentials: true,
-  })
-);
+    return callback(new Error("Origin not allowed by CORS"));
+  },
+  credentials: true,
+});
 
-// MongoDB connection for serverless requests
+// SSLCOMMERZ gateway callbacks are browser form redirects
+// or server-to-server notifications. They do not need frontend CORS.
+// Keep the bypass limited to these exact payment callback paths.
+const sslCommerzCallbackPath =
+  /^\/api\/payments\/(success|fail|cancel|ipn)\/?$/;
+
+app.use((req, res, next) => {
+  if (
+    ["GET", "POST"].includes(req.method) &&
+    sslCommerzCallbackPath.test(req.path)
+  ) {
+    return next();
+  }
+
+  return corsMiddleware(req, res, next);
+});
+
+// MongoDB connection for serverless requests.
 app.use(async (_req, _res, next) => {
   try {
     await connectDB();
@@ -74,7 +90,7 @@ app.use(async (_req, _res, next) => {
 // Better Auth must run before Express body parsers.
 app.all(/^\/api\/auth\/.*/, toNodeHandler(auth));
 
-// JSON request body parser
+// JSON request body parser.
 app.use(express.json({ limit: "1mb" }));
 
 // SSLCOMMERZ callbacks and IPN use URL-encoded form data.
